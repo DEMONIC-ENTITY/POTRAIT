@@ -1,0 +1,52 @@
+name: Build DemonCam Portrait
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Get softcam (pinned)
+        shell: bash
+        run: |
+          git clone https://github.com/tshino/softcam.git softcam
+          cd softcam && git checkout 35349254167528884873e41c0b7e6b1939c74d26
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Rename camera to "DemonCam Portrait"
+        run: python scripts/patch_softcam.py softcam
+
+      - uses: microsoft/setup-msbuild@v2
+
+      - name: Build softcam.dll (64-bit and 32-bit)
+        working-directory: softcam
+        run: |
+          msbuild softcam.sln /t:softcam /p:Configuration=Release /p:Platform=x64 /m
+          msbuild softcam.sln /t:softcam /p:Configuration=Release /p:Platform=Win32 /m
+
+      - name: Build DemonCamPortrait.exe
+        run: |
+          pip install -r app/requirements.txt pyinstaller
+          pyinstaller --noconfirm --onefile --windowed --name DemonCamPortrait app/portraitcam.py
+
+      - name: Package
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force out/DemonCamPortrait/x86 | Out-Null
+          Copy-Item dist/DemonCamPortrait.exe out/DemonCamPortrait/
+          Copy-Item softcam/dist/bin/x64/softcam.dll out/DemonCamPortrait/
+          Copy-Item softcam/dist/bin/Win32/softcam.dll out/DemonCamPortrait/x86/
+          Copy-Item scripts/Install.bat, scripts/Uninstall.bat, README.md out/DemonCamPortrait/
+          Copy-Item softcam/LICENSE out/DemonCamPortrait/softcam-LICENSE.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DemonCamPortrait
+          path: out/DemonCamPortrait
